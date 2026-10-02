@@ -1,0 +1,22 @@
+{
+  "name": "gbu-fsap",
+  "version": "1.0.0",
+  "description": "GBU Smart Faculty Subject Allocation Portal - Real-Time First-Come-First-Serve Faculty Subject Allocation System",
+  "private": true,
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
+    "build": "npm run build --workspace=client && npm run build --workspace=server",
+    "start": "npm run start --workspace=server",
+    "test": "npm run test --workspace=server && npm run test --workspace=client",
+    "test:backend": "npm run test --workspace=server",
+    "test:frontend": "npm run test --workspace=client",
+    "seed": "npm run seed --workspace=server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

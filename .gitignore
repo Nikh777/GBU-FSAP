@@ -1,0 +1,85 @@
+# =============================================================
+# GBU-FSAP (Gautam Buddha University - Faculty Subject Allocation Portal)
+# Git Ignore Configuration
+# =============================================================
+
+# Dependencies
+node_modules/
+*/node_modules/
+package-lock.json.bak
+
+# Environment & Secrets (NEVER COMMIT SENSITIVE CREDENTIALS)
+.env
+.env.*
+.env.local
+.env.development
+.env.test
+.env.production
+!.env.example
+!server/.env.example
+
+# Build Outputs
+dist/
+*/dist/
+build/
+*/build/
+coverage/
+*/coverage/
+.vite/
+*/.vite/
+
+# Cache Directories
+.cache/
+.npm/
+
+# Logs & Debug Output
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Uploads & Temporary Directories
+server/uploads/*
+!server/uploads/.gitkeep
+!server/uploads/excel/.gitkeep
+!server/uploads/screenshots/.gitkeep
+tmp/
+temp/
+*.tmp
+scratch/
+server/scratch/
+
+# Operating System Metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE & Editor Configuration
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Screenshots & Local Testing Output
+screenshots/
+test-output/
+
+# Local Databases
+*.db
+*.sqlite
+*.sqlite3
+mongodb-data/
+
+# Generated Excel Exports & Downloads (Keep required runtime templates!)
+excel-output/
+exports/
+downloads/
+GBU-FSAP-Final-Subject-Allocation*.xlsx
+test_*.xlsx
+test-*.xlsx
+test_*.zip
+
+# Redundant image bundle (images are managed in client/src/assets/images)
+gbu-website-images-fixed/

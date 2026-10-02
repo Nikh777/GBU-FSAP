@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --gbu-maroon: #800000;
+    --gbu-surface: #FFFFFF;
+    --gbu-stone: #F7F7F5;
+  }
+
+  body {
+    background-color: #FFFFFF;
+    color: #1A1A1A;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: 'Playfair Display', Georgia, serif;
+  }
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #FAFAF9;
+}
+::-webkit-scrollbar-thumb {
+  background: #D6D3D1;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A8A29E;
+}
+
+/* Row highlight animation when subject flips from Available to Taken */
+@keyframes row-allocated-flash {
+  0% {
+    background-color: #FDF2F2;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.animate-row-flash {
+  animation: row-allocated-flash 0.8s ease-out forwards;
+}
+
+/* Accessible focus ring */
+.focus-ring {
+  @apply focus:outline-none focus:ring-2 focus:ring-gbu-maroon focus:ring-offset-1;
+}
