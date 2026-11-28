@@ -157,6 +157,8 @@ export const LiveSubjectSheet: React.FC<LiveSubjectSheetProps> = ({ isAdminView 
 
       if (errorCode === 'FACULTY_SUBJECT_LIMIT_REACHED') {
         displayMessage = 'Subject selection limit reached. You can select a maximum of 4 subjects.';
+      } else if (errorCode === 'FACULTY_CLASS_THEORY_LIMIT') {
+        displayMessage = 'Only one theory subject per class is allowed. Labs can be added.';
       }
 
       setToast({
@@ -211,6 +213,29 @@ export const LiveSubjectSheet: React.FC<LiveSubjectSheetProps> = ({ isAdminView 
 
   const maxSubjectLimit = 4;
   const isLimitReached = facultyAllocatedCount >= maxSubjectLimit;
+
+  // Classes (semesterId._id) where the logged-in faculty already holds a theory subject (type !== 'LAB')
+  const facultyTheoryClassIds = useMemo(() => {
+    const classIds = new Set<string>();
+    if (!user || user.role !== 'FACULTY') return classIds;
+    const myId = String(user.id || user._id);
+
+    for (const sub of subjects) {
+      if (sub.type === 'LAB') continue;
+      const heldByMe = sub.allocatedFaculty?.some((af) => String(af.facultyId) === myId);
+      const semId = sub.semesterId?._id ?? (typeof sub.semesterId === 'string' ? sub.semesterId : undefined);
+      if (heldByMe && semId) {
+        classIds.add(String(semId));
+      }
+    }
+    return classIds;
+  }, [subjects, user]);
+
+  const isClassTheoryBlocked = (sub: Subject, isAllocatedToMe: boolean) => {
+    if (sub.type === 'LAB' || isAllocatedToMe) return false;
+    const semId = sub.semesterId?._id ?? (typeof sub.semesterId === 'string' ? sub.semesterId : undefined);
+    return Boolean(semId && facultyTheoryClassIds.has(String(semId)));
+  };
 
   // Filtered subjects
   const filteredSubjects = useMemo(() => {
@@ -535,6 +560,16 @@ export const LiveSubjectSheet: React.FC<LiveSubjectSheetProps> = ({ isAdminView 
                             >
                               Limit Reached
                             </Button>
+                          ) : isAvailable && isClassTheoryBlocked(sub, isAllocatedToMe) ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={true}
+                              title="You have already selected a theory subject in this class. Only one theory subject per class is allowed (labs are exempt)."
+                              className="w-full text-xs font-semibold py-1 min-h-[30px] opacity-60 cursor-not-allowed"
+                            >
+                              Theory already selected in this class
+                            </Button>
                           ) : (
                             <Button
                               size="sm"
@@ -639,6 +674,15 @@ export const LiveSubjectSheet: React.FC<LiveSubjectSheetProps> = ({ isAdminView 
                           className="w-full min-h-[44px] text-xs font-semibold opacity-60 cursor-not-allowed"
                         >
                           Limit Reached
+                        </Button>
+                      ) : isAvailable && isClassTheoryBlocked(sub, isAllocatedToMe) ? (
+                        <Button
+                          variant="secondary"
+                          disabled={true}
+                          title="You have already selected a theory subject in this class. Only one theory subject per class is allowed (labs are exempt)."
+                          className="w-full min-h-[44px] text-xs font-semibold opacity-60 cursor-not-allowed"
+                        >
+                          Theory already selected in this class
                         </Button>
                       ) : (
                         <Button

@@ -2,6 +2,7 @@ import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 
 // Faculty Pages
 import { FacultyDashboard } from './pages/faculty/FacultyDashboard';
@@ -35,6 +36,7 @@ export const App: React.FC = () => {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage initialMode="SIGN_IN" />} />
       <Route path="/register" element={<LoginPage initialMode="REGISTER" />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
       {/* Faculty Routes */}
       <Route path="/faculty" element={<FacultyDashboard />}>

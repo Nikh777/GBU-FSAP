@@ -28,6 +28,7 @@ describe('GBU-FSAP Faculty 4-Subject Maximum Selection Limit Tests', () => {
   let openWindow = null;
   let program = null;
   let semester = null;
+  let testSemesters = [];
 
   beforeAll(async () => {
     if (mongoose.connection.readyState === 0) {
@@ -57,16 +58,18 @@ describe('GBU-FSAP Faculty 4-Subject Maximum Selection Limit Tests', () => {
       });
     }
 
-    semester = await Semester.findOne({ programId: program._id });
-    if (!semester) {
-      semester = await Semester.create({
+    testSemesters = [];
+    for (const section of ['A', 'B', 'C', 'D', 'E', 'F']) {
+      const sem = await Semester.create({
         programId: program._id,
         semesterNumber: 5,
-        section: 'A',
+        section,
         academicYear: '2025-26',
-        semesterType: 'ODD',
+        term: 'ODD',
       });
+      testSemesters.push(sem);
     }
+    semester = testSemesters[0];
 
     // Fetch or create Super Admin
     const adminHash = await bcrypt.hash('Admin@123456', 10);
@@ -140,7 +143,7 @@ describe('GBU-FSAP Faculty 4-Subject Maximum Selection Limit Tests', () => {
         name: `Advanced Distributed Computing Subject ${i}`,
         sheetName: program.sheetName,
         programId: program._id,
-        semesterId: semester._id,
+        semesterId: testSemesters[i - 1]._id,
         rowIdx: 1000 + i,
         credits: 4,
         type: 'CORE',
@@ -166,6 +169,9 @@ describe('GBU-FSAP Faculty 4-Subject Maximum Selection Limit Tests', () => {
       const ids = testSubjects.map((s) => s._id);
       await Allocation.deleteMany({ subjectId: { $in: ids } });
       await Subject.deleteMany({ _id: { $in: ids } });
+    }
+    if (testSemesters.length > 0) {
+      await Semester.deleteMany({ _id: { $in: testSemesters.map((s) => s._id) } });
     }
     if (openWindow) {
       await AllocationWindow.deleteOne({ _id: openWindow._id });
@@ -346,7 +352,7 @@ describe('GBU-FSAP Faculty 4-Subject Maximum Selection Limit Tests', () => {
         name: `Race Condition Subject ${k}`,
         sheetName: program.sheetName,
         programId: program._id,
-        semesterId: semester._id,
+        semesterId: testSemesters[k - 1]._id,
         rowIdx: 2000 + k,
         credits: 3,
         type: 'CORE',

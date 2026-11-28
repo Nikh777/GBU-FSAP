@@ -53,6 +53,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'SIGN_IN' })
 
     try {
       const res = await login(identifier, password);
+      if (res.success && !res.requiresVerification && res.token) {
+        if (res.user?.role === 'SUPER ADMIN') {
+          navigate('/admin');
+        } else {
+          navigate('/faculty/sheet');
+        }
+        return;
+      }
       if (res.success && res.requiresVerification) {
         setMaskedEmail(res.maskedEmail || res.email);
         setDevCode(res.devCode);
@@ -258,7 +266,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'SIGN_IN' })
                   <div className="mb-5">
                     <h1 className="text-xl font-editorial font-bold text-[#1A1A1A]">Sign In to Portal</h1>
                     <p className="text-xs text-[#525252] mt-1">
-                      Enter your official email or Faculty ID to receive a 6-character Email Verification Code.
+                      Enter your official email or Faculty ID and password to access your portal account.
                     </p>
                   </div>
 
@@ -272,15 +280,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'SIGN_IN' })
                       required
                     />
 
-                    <Input
-                      label="Password"
-                      type="password"
-                      placeholder="Enter your account password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      autoComplete="current-password"
-                      required
-                    />
+                    <div>
+                      <Input
+                        label="Password"
+                        type="password"
+                        placeholder="Enter your account password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        autoComplete="current-password"
+                        required
+                      />
+                      <div className="mt-1.5 flex justify-end">
+                        <Link
+                          to="/forgot-password"
+                          className="text-xs font-semibold text-gbu-maroon hover:underline focus-ring rounded-xs"
+                        >
+                          Forgot Password?
+                        </Link>
+                      </div>
+                    </div>
 
                     <Button
                       type="submit"
@@ -289,7 +307,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'SIGN_IN' })
                       isLoading={isLoading}
                       disabled={isLoading || !identifier || !password}
                     >
-                      Continue with Email Verification
+                      Sign In
                     </Button>
                   </form>
 

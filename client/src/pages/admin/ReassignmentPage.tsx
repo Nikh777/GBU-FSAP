@@ -92,9 +92,15 @@ export const ReassignmentPage: React.FC = () => {
         await fetchData();
       }
     } catch (err: any) {
+      const errorCode = err.response?.data?.error;
+      const apiMessage = err.response?.data?.message;
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || 'Failed to reassign subject.',
+        message:
+          apiMessage ||
+          (errorCode === 'FACULTY_CLASS_THEORY_LIMIT'
+            ? 'Target faculty already has a theory subject in this class. Only one theory subject per class is allowed (labs are exempt).'
+            : 'Failed to reassign subject.'),
       });
     } finally {
       setSubmitting(false);

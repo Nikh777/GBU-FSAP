@@ -31,6 +31,25 @@ export const withFacultyLock = async (facultyId, fn) => {
 };
 
 /**
+ * Checks whether a faculty member already holds at least one active ('CONFIRMED')
+ * theory subject (type !== 'LAB') in the given class (semesterId).
+ */
+export const hasTheoryInClass = async ({ facultyId, semesterId, session = null }) => {
+  if (!semesterId) return false;
+  const existingAllocations = await Allocation.find({
+    facultyId,
+    semesterId,
+    status: 'CONFIRMED',
+  })
+    .populate('subjectId', 'type')
+    .session(session);
+
+  return existingAllocations.some(
+    (alloc) => alloc.subjectId && alloc.subjectId.type !== 'LAB'
+  );
+};
+
+/**
  * Atomic First-Come-First-Serve (FCFS) subject selection.
  * Executes atomically inside a MongoDB transaction (or atomic rollback block)
  * ensuring capacity is never exceeded and Allocation + Subject stay 100% consistent.
@@ -157,6 +176,25 @@ export const selectSubjectFCFS = async ({ facultyId, subjectId, ipAddress = '' }
         error: 'ELIGIBILITY_REJECTED',
         message: 'You are not eligible to select this subject.',
       };
+    }
+
+    // Class Theory Limit Check: At most 1 active CONFIRMED theory subject per class (LAB exempt)
+    if (targetSubject.type !== 'LAB') {
+      const alreadyHasTheory = await hasTheoryInClass({
+        facultyId,
+        semesterId: targetSubject.semesterId,
+        session,
+      });
+      if (alreadyHasTheory) {
+        if (session) await session.abortTransaction();
+        return {
+          success: false,
+          statusCode: 409,
+          error: 'FACULTY_CLASS_THEORY_LIMIT',
+          message:
+            'You have already selected a theory subject in this class. Only one theory subject per class is allowed (labs are exempt).',
+        };
+      }
     }
 
     let updatedSubject = null;
@@ -418,6 +456,29 @@ export const manualAllocateSubject = async ({
       return { success: false, statusCode: 409, message: 'Faculty member is already allocated this subject.' };
     }
 
+    // Check class theory limit (max 1 CONFIRMED theory subject per class; LAB exempt)
+    let bypassedClassTheoryLimit = false;
+    if (subject.type !== 'LAB') {
+      const alreadyHasTheory = await hasTheoryInClass({
+        facultyId,
+        semesterId: subject.semesterId,
+        session,
+      });
+      if (alreadyHasTheory) {
+        if (!allowLimitOverride) {
+          if (session) await session.abortTransaction();
+          return {
+            success: false,
+            statusCode: 409,
+            error: 'FACULTY_CLASS_THEORY_LIMIT',
+            message:
+              'Faculty already has a theory subject in this class. Only one theory subject per class is allowed (labs are exempt). Super Admin override is required to bypass.',
+          };
+        }
+        bypassedClassTheoryLimit = true;
+      }
+    }
+
     // Check capacity
     if (subject.allocatedFaculty.length >= subject.capacity) {
       if (session) await session.abortTransaction();
@@ -481,6 +542,7 @@ export const manualAllocateSubject = async ({
             allocationId: allocation._id.toString(),
             allowLimitOverride: Boolean(allowLimitOverride),
             adminOverride: allowLimitOverride ? 'SUPER_ADMIN_LIMIT_OVERRIDE' : undefined,
+            bypassedClassTheoryLimit: bypassedClassTheoryLimit || undefined,
           },
           ipAddress,
           timestamp: serverTimestamp,
@@ -648,6 +710,30 @@ export const reassignSubject = async ({
       return { success: false, statusCode: 404, message: 'Active allocation record for specified faculty not found.' };
     }
 
+    // Check target faculty class theory limit (max 1 CONFIRMED theory subject per class; LAB exempt)
+    // Checked before marking existingAllocation as REASSIGNED; old faculty's allocation does not count against newFacultyId
+    let bypassedClassTheoryLimit = false;
+    if (subject.type !== 'LAB') {
+      const alreadyHasTheory = await hasTheoryInClass({
+        facultyId: newFacultyId,
+        semesterId: subject.semesterId,
+        session,
+      });
+      if (alreadyHasTheory) {
+        if (!allowLimitOverride) {
+          if (session) await session.abortTransaction();
+          return {
+            success: false,
+            statusCode: 409,
+            error: 'FACULTY_CLASS_THEORY_LIMIT',
+            message:
+              'Target faculty already has a theory subject in this class. Only one theory subject per class is allowed (labs are exempt). Super Admin override is required to bypass.',
+          };
+        }
+        bypassedClassTheoryLimit = true;
+      }
+    }
+
     // Mark previous allocation as REASSIGNED
     existingAllocation.status = 'REASSIGNED';
     existingAllocation.reassignedBy = adminUser._id;
@@ -719,6 +805,7 @@ export const reassignSubject = async ({
             reason,
             allowLimitOverride: Boolean(allowLimitOverride),
             adminOverride: allowLimitOverride ? 'SUPER_ADMIN_LIMIT_OVERRIDE' : undefined,
+            bypassedClassTheoryLimit: bypassedClassTheoryLimit || undefined,
           },
           ipAddress,
           timestamp: serverTimestamp,

@@ -330,8 +330,8 @@ describe('GBU-FSAP Faculty Registration & Authentication Verification Tests', ()
     await User.deleteOne({ _id: createdUser._id });
   });
 
-  // 16. Existing faculty login continues working
-  it('16. Existing faculty login continues working smoothly with credentials and 6-char code', async () => {
+  // 16. Existing verified faculty login skips email verification and returns JWT directly
+  it('16. Existing active faculty login succeeds directly with credentials without email verification', async () => {
     // Use test user that was activated in test 13
     const loginRes = await request(app)
       .post('/api/auth/login')
@@ -342,28 +342,8 @@ describe('GBU-FSAP Faculty Registration & Authentication Verification Tests', ()
 
     expect(loginRes.status).toBe(200);
     expect(loginRes.body.success).toBe(true);
-    expect(loginRes.body.requiresVerification).toBe(true);
-
-    const user = await User.findOne({ email: testGbuEmail.toLowerCase() });
-    expect(user.verificationCodeHash).toBeDefined();
-
-    // Generate known code for login completion
-    const knownLoginCode = 'LOG789';
-    user.verificationCodeHash = await hashVerificationCode(knownLoginCode);
-    user.verificationExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
-    user.verificationAttempts = 0;
-    await user.save();
-
-    const verifyRes = await request(app)
-      .post('/api/auth/verify-code')
-      .send({
-        identifier: testGbuEmail,
-        code: knownLoginCode,
-      });
-
-    expect(verifyRes.status).toBe(200);
-    expect(verifyRes.body.success).toBe(true);
-    expect(verifyRes.body.token).toBeDefined();
-    expect(verifyRes.body.user.role).toBe('FACULTY');
+    expect(loginRes.body.requiresVerification).toBe(false);
+    expect(loginRes.body.token).toBeDefined();
+    expect(loginRes.body.user.role).toBe('FACULTY');
   });
 });

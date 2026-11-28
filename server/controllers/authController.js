@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
@@ -10,8 +11,26 @@ import {
   hashVerificationCode,
   compareVerificationCode,
   sendVerificationEmail,
+  sendPasswordResetEmail,
 } from '../services/email/emailService.js';
 import { formatIST } from '../utils/istTime.js';
+
+const maskEmail = (email) =>
+  email.replace(/^(.)(.*)(@.*)$/, (_, a, b, c) => a + '*'.repeat(b.length) + c);
+
+const hashTokenDigest = (raw) =>
+  crypto.createHash('sha256').update(raw).digest('hex');
+
+const formatUserPayload = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  facultyId: user.facultyId,
+  role: user.role,
+  department: user.department,
+  designation: user.designation,
+  phoneNumber: user.phoneNumber,
+});
 
 const generateToken = (user) => {
   return jwt.sign(
@@ -235,6 +254,14 @@ export const login = async (req, res, next) => {
       });
     }
 
+    if (user.accountStatus === 'PENDING_VERIFICATION') {
+      return res.status(403).json({
+        success: false,
+        error: 'PENDING_VERIFICATION',
+        message: 'Please verify your email using the 6-character code sent during registration before signing in.',
+      });
+    }
+
     if (user.accountStatus === 'DISABLED' || user.accountStatus === 'DEACTIVATED' || user.isActive === false) {
       return res.status(403).json({
         success: false,
@@ -252,47 +279,14 @@ export const login = async (req, res, next) => {
       });
     }
 
-    // Check resend cooldown: 60 seconds
     const now = new Date();
-    if (user.lastVerificationCodeSentAt) {
-      const secondsSinceLast = Math.floor((now - user.lastVerificationCodeSentAt) / 1000);
-      if (secondsSinceLast < 60 && user.verificationExpiresAt > now) {
-        // Allow user to proceed with existing active code
-        const masked = user.email.replace(/^(.)(.*)(@.*)$/, (_, a, b, c) => a + '*'.repeat(b.length) + c);
-        return res.status(200).json({
-          success: true,
-          requiresVerification: true,
-          email: user.email,
-          facultyId: user.facultyId,
-          maskedEmail: masked,
-          message: 'An active 6-character Email Verification Code was recently sent. Please check your inbox.',
-        });
-      }
-    }
+    const token = generateToken(user);
 
-    // Generate random uppercase 6-character verification code
-    const code = generateVerificationCode();
-    const codeHash = await hashVerificationCode(code);
-
-    user.verificationCodeHash = codeHash;
-    user.verificationExpiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
-    user.verificationAttempts = 0;
-    user.lastVerificationCodeSentAt = now;
-    await user.save();
-
-    // Send code to official email via Nodemailer
-    await sendVerificationEmail({
-      toEmail: user.email,
-      recipientName: user.name,
-      code,
-    });
-
-    // Audit log
     await AuditLog.create({
       actorId: user._id,
       actorName: user.name,
       actorRole: user.role,
-      action: 'REQUEST_VERIFICATION_CODE',
+      action: 'LOGIN',
       entity: 'User',
       entityId: user._id.toString(),
       ipAddress: req.ip,
@@ -300,17 +294,12 @@ export const login = async (req, res, next) => {
       timestampIST: formatIST(now),
     });
 
-    const maskedEmail = user.email.replace(/^(.)(.*)(@.*)$/, (_, a, b, c) => a + '*'.repeat(b.length) + c);
-
     return res.status(200).json({
       success: true,
-      requiresVerification: true,
-      email: user.email,
-      facultyId: user.facultyId,
-      maskedEmail,
-      message: 'A 6-character Email Verification Code has been sent to your registered official email.',
-      // In development mode only: provide code for instant verification testing
-      devCode: config.nodeEnv === 'development' ? code : undefined,
+      requiresVerification: false,
+      token,
+      user: formatUserPayload(user),
+      message: 'Authentication successful.',
     });
   } catch (error) {
     next(error);
@@ -540,18 +529,344 @@ export const getMe = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        facultyId: user.facultyId,
-        role: user.role,
-        department: user.department,
-        designation: user.designation,
-        phoneNumber: user.phoneNumber,
-      },
+      user: formatUserPayload(user),
       activeAllocation,
       activeWindow,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const findFacultyForPasswordReset = async (identifier) => {
+  const trimmed = identifier.trim();
+  const user = await User.findOne({
+    $or: [
+      { email: trimmed.toLowerCase() },
+      { facultyId: trimmed.toUpperCase() },
+    ],
+  });
+
+  if (!user) {
+    return {
+      errorResponse: {
+        statusCode: 404,
+        body: {
+          success: false,
+          error: 'USER_NOT_FOUND',
+          message: 'No faculty account found with this email or Faculty ID.',
+        },
+      },
+    };
+  }
+
+  if (user.role !== 'FACULTY') {
+    return {
+      errorResponse: {
+        statusCode: 403,
+        body: {
+          success: false,
+          error: 'FORBIDDEN',
+          message: 'Password reset via email is available for Faculty accounts only.',
+        },
+      },
+    };
+  }
+
+  if (user.accountStatus === 'PENDING_VERIFICATION') {
+    return {
+      errorResponse: {
+        statusCode: 403,
+        body: {
+          success: false,
+          error: 'ACCOUNT_NOT_VERIFIED',
+          message: 'Your registration email verification is still pending. Please complete registration first.',
+        },
+      },
+    };
+  }
+
+  if (user.accountStatus === 'DISABLED' || user.accountStatus === 'DEACTIVATED' || user.isActive === false) {
+    return {
+      errorResponse: {
+        statusCode: 403,
+        body: {
+          success: false,
+          error: 'ACCOUNT_DISABLED',
+          message: 'Your account has been deactivated. Please contact the administrator.',
+        },
+      },
+    };
+  }
+
+  return { user };
+};
+
+export const forgotPassword = async (req, res, next) => {
+  try {
+    const { identifier } = req.body;
+    if (!identifier || !String(identifier).trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'MISSING_DATA',
+        message: 'Please provide your registered official email or Faculty ID.',
+      });
+    }
+
+    const { user, errorResponse } = await findFacultyForPasswordReset(String(identifier));
+    if (errorResponse) {
+      return res.status(errorResponse.statusCode).json(errorResponse.body);
+    }
+
+    const now = new Date();
+
+    if (user.lastResetPasswordCodeSentAt) {
+      const elapsedSeconds = Math.floor((now - user.lastResetPasswordCodeSentAt) / 1000);
+      if (elapsedSeconds < 60) {
+        const remainingCooldown = 60 - elapsedSeconds;
+        return res.status(429).json({
+          success: false,
+          error: 'COOLDOWN_ACTIVE',
+          message: `Please wait ${remainingCooldown} seconds before requesting a new verification code.`,
+          remainingCooldown,
+        });
+      }
+    }
+
+    const code = generateVerificationCode();
+    const codeHash = await hashVerificationCode(code);
+
+    user.resetPasswordCodeHash = codeHash;
+    user.resetPasswordExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
+    user.resetPasswordAttempts = 0;
+    user.lastResetPasswordCodeSentAt = now;
+    user.resetPasswordTokenHash = null;
+    user.resetPasswordTokenExpiresAt = null;
+    await user.save();
+
+    await sendPasswordResetEmail({
+      toEmail: user.email,
+      recipientName: user.name,
+      code,
+    });
+
+    await AuditLog.create({
+      actorId: user._id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: 'PASSWORD_RESET_REQUESTED',
+      entity: 'User',
+      entityId: user._id.toString(),
+      ipAddress: req.ip,
+      timestamp: now,
+      timestampIST: formatIST(now),
+    });
+
+    return res.status(200).json({
+      success: true,
+      email: user.email,
+      facultyId: user.facultyId,
+      maskedEmail: maskEmail(user.email),
+      message: 'A 6-character password reset verification code has been sent to your registered email.',
+      devCode: config.nodeEnv === 'development' ? code : undefined,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const verifyResetCode = async (req, res, next) => {
+  try {
+    const { identifier, code } = req.body;
+    if (!identifier || !code) {
+      return res.status(400).json({
+        success: false,
+        error: 'MISSING_DATA',
+        message: 'Please provide your email or Faculty ID and the 6-character verification code.',
+      });
+    }
+
+    const trimmedCode = String(code).trim().toUpperCase();
+    if (trimmedCode.length !== 6) {
+      return res.status(400).json({
+        success: false,
+        error: 'INVALID_FORMAT',
+        message: 'The Email Verification Code must be exactly 6 characters.',
+      });
+    }
+
+    const { user, errorResponse } = await findFacultyForPasswordReset(String(identifier));
+    if (errorResponse) {
+      return res.status(errorResponse.statusCode).json(errorResponse.body);
+    }
+
+    const now = new Date();
+
+    if (!user.resetPasswordCodeHash) {
+      return res.status(400).json({
+        success: false,
+        error: 'NO_ACTIVE_CODE',
+        message: 'No active password reset code found. Please request a new code.',
+      });
+    }
+
+    if (!user.resetPasswordExpiresAt || user.resetPasswordExpiresAt < now) {
+      return res.status(400).json({
+        success: false,
+        error: 'EXPIRED_CODE',
+        message: 'Your password reset code has expired. Please request a new code.',
+      });
+    }
+
+    if (user.resetPasswordAttempts >= 5) {
+      user.resetPasswordCodeHash = null;
+      user.resetPasswordExpiresAt = null;
+      await user.save();
+
+      return res.status(429).json({
+        success: false,
+        error: 'MAX_ATTEMPTS_EXCEEDED',
+        message: 'Maximum verification attempts exceeded. Please request a new code.',
+      });
+    }
+
+    const isCodeValid = await compareVerificationCode(trimmedCode, user.resetPasswordCodeHash);
+    if (!isCodeValid) {
+      user.resetPasswordAttempts += 1;
+      await user.save();
+      const remainingAttempts = 5 - user.resetPasswordAttempts;
+
+      return res.status(400).json({
+        success: false,
+        error: 'INVALID_CODE',
+        message: `Invalid verification code. ${remainingAttempts} attempt(s) remaining.`,
+        remainingAttempts,
+      });
+    }
+
+    const jti = crypto.randomBytes(32).toString('hex');
+    const resetToken = jwt.sign(
+      { id: user._id, purpose: 'PASSWORD_RESET', jti },
+      config.jwtSecret,
+      { expiresIn: '10m' }
+    );
+
+    user.resetPasswordCodeHash = null;
+    user.resetPasswordExpiresAt = null;
+    user.resetPasswordAttempts = 0;
+    user.resetPasswordTokenHash = hashTokenDigest(jti);
+    user.resetPasswordTokenExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+
+    await AuditLog.create({
+      actorId: user._id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: 'PASSWORD_RESET_CODE_VERIFIED',
+      entity: 'User',
+      entityId: user._id.toString(),
+      ipAddress: req.ip,
+      timestamp: now,
+      timestampIST: formatIST(now),
+    });
+
+    return res.status(200).json({
+      success: true,
+      resetToken,
+      message: 'Email verified successfully. You may now set a new password.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    const { resetToken, newPassword, confirmPassword } = req.body;
+
+    if (!resetToken || !newPassword || !confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        error: 'MISSING_FIELDS',
+        message: 'Reset session token, New Password, and Confirm Password are required.',
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        error: 'PASSWORD_MISMATCH',
+        message: 'New Password and Confirm Password do not match.',
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        error: 'WEAK_PASSWORD',
+        message: 'Password must be at least 8 characters in length.',
+      });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(resetToken, config.jwtSecret);
+    } catch {
+      return res.status(401).json({
+        success: false,
+        error: 'INVALID_RESET_TOKEN',
+        message: 'Password reset session is invalid or has expired. Please request a new code.',
+      });
+    }
+
+    if (!decoded || decoded.purpose !== 'PASSWORD_RESET' || !decoded.jti || !decoded.id) {
+      return res.status(401).json({
+        success: false,
+        error: 'INVALID_RESET_TOKEN',
+        message: 'Password reset session is invalid.',
+      });
+    }
+
+    const user = await User.findById(decoded.id);
+    const now = new Date();
+    if (
+      !user ||
+      user.role !== 'FACULTY' ||
+      !user.isActive ||
+      user.accountStatus !== 'ACTIVE' ||
+      !user.resetPasswordTokenHash ||
+      user.resetPasswordTokenHash !== hashTokenDigest(decoded.jti) ||
+      !user.resetPasswordTokenExpiresAt ||
+      user.resetPasswordTokenExpiresAt < now
+    ) {
+      return res.status(401).json({
+        success: false,
+        error: 'INVALID_RESET_TOKEN',
+        message: 'Password reset session has expired or already been used. Please request a new code.',
+      });
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, 10);
+    user.resetPasswordTokenHash = null;
+    user.resetPasswordTokenExpiresAt = null;
+    user.lastResetPasswordCodeSentAt = null;
+    await user.save();
+
+    await AuditLog.create({
+      actorId: user._id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: 'PASSWORD_RESET_COMPLETED',
+      entity: 'User',
+      entityId: user._id.toString(),
+      ipAddress: req.ip,
+      timestamp: now,
+      timestampIST: formatIST(now),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Your password has been reset successfully. You can now sign in with your new password.',
     });
   } catch (error) {
     next(error);

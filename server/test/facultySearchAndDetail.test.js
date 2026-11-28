@@ -26,6 +26,7 @@ describe('GBU-FSAP Faculty Management — Allocation Data Fix, Search & Detail T
   let facultyTest = null;
   let program = null;
   let semester = null;
+  let testSemesters = [];
   let testSubjects = [];
   let openWindow = null;
 
@@ -55,18 +56,20 @@ describe('GBU-FSAP Faculty Management — Allocation Data Fix, Search & Detail T
       });
     }
 
-    semester = await Semester.findOne({ programId: program._id });
-    if (!semester) {
-      semester = await Semester.create({
+    testSemesters = [];
+    for (const section of ['A', 'B', 'C', 'D', 'E']) {
+      const sem = await Semester.create({
         programId: program._id,
         semesterNumber: 5,
         academicYear: '2026-27',
         term: 'ODD',
         batch: '2024-2028',
-        section: 'A',
+        section,
         studentStrength: '60',
       });
+      testSemesters.push(sem);
     }
+    semester = testSemesters[0];
 
     const salt = await bcrypt.genSalt(10);
     const hash = await bcrypt.hash('TestPass123!', salt);
@@ -106,7 +109,7 @@ describe('GBU-FSAP Faculty Management — Allocation Data Fix, Search & Detail T
         code: `MSP-CS-${Date.now()}-${i}`,
         name: `Advanced Course Module ${i}`,
         programId: program._id,
-        semesterId: semester._id,
+        semesterId: testSemesters[i - 1]._id,
         credits: 3,
         type: 'CORE',
         capacity: 1,
@@ -140,6 +143,9 @@ describe('GBU-FSAP Faculty Management — Allocation Data Fix, Search & Detail T
       await Subject.deleteMany({ _id: { $in: ids } });
       await Allocation.deleteMany({ subjectId: { $in: ids } });
       await AuditLog.deleteMany({ entityId: { $in: ids.map((id) => id.toString()) } });
+    }
+    if (testSemesters.length > 0) {
+      await Semester.deleteMany({ _id: { $in: testSemesters.map((s) => s._id) } });
     }
     if (openWindow) await AllocationWindow.deleteMany({ _id: openWindow._id });
   });

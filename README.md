@@ -26,6 +26,7 @@ There are strictly **two roles**:
 - **Atomic Concurrency Protection:** Allocation requests execute within a **MongoDB transaction** (`session.startTransaction()`). An atomic `$expr: { $lt: [{ $size: "$allocatedFaculty" }, "$capacity"] }` check ensures that when multiple faculty members attempt to select the same capacity-1 subject simultaneously, **exactly one request succeeds and all other concurrent requests receive `HTTP 409 Conflict`** with the message:
   > *"This subject has just been allocated to another faculty member."*
 - **Authoritative Server Timestamps:** FCFS priority is determined exclusively by the server/database timestamp, recorded and formatted in Indian Standard Time (IST), e.g. `20 September 2026, 20:30:15 IST`. Client time is never trusted.
+- **One Theory Subject Per Class Limit:** A faculty member may hold at most one active (`CONFIRMED`) theory subject (`type !== 'LAB'`) per class (`semesterId`). Lab subjects are exempt, allowing any number of labs alongside one theory subject in the same class.
 
 ### 2.2 6-Character Email Verification Code
 - Faculty members enter their official email or Faculty ID and password.

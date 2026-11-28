@@ -69,6 +69,31 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // Password reset verification code & single-use reset session token fields
+    resetPasswordCodeHash: {
+      type: String,
+      default: null,
+    },
+    resetPasswordExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    resetPasswordAttempts: {
+      type: Number,
+      default: 0,
+    },
+    lastResetPasswordCodeSentAt: {
+      type: Date,
+      default: null,
+    },
+    resetPasswordTokenHash: {
+      type: String,
+      default: null,
+    },
+    resetPasswordTokenExpiresAt: {
+      type: Date,
+      default: null,
+    },
     isActive: {
       type: Boolean,
       default: true,

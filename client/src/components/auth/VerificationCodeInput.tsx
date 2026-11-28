@@ -8,6 +8,9 @@ interface VerificationCodeInputProps {
   error?: string | null;
   maskedEmail?: string;
   devCode?: string;
+  title?: string;
+  description?: string;
+  submitLabel?: string;
 }
 
 export const VerificationCodeInput: React.FC<VerificationCodeInputProps> = ({
@@ -17,6 +20,9 @@ export const VerificationCodeInput: React.FC<VerificationCodeInputProps> = ({
   error = null,
   maskedEmail,
   devCode,
+  title = 'Enter Email Verification Code',
+  description,
+  submitLabel = 'Verify & Access Portal',
 }) => {
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [cooldown, setCooldown] = useState(60);
@@ -117,10 +123,14 @@ export const VerificationCodeInput: React.FC<VerificationCodeInputProps> = ({
   return (
     <div className="w-full">
       <div className="text-center mb-6">
-        <h2 className="text-xl font-editorial font-bold text-[#1A1A1A]">Enter Email Verification Code</h2>
+        <h2 className="text-xl font-editorial font-bold text-[#1A1A1A]">{title}</h2>
         <p className="text-xs text-[#525252] mt-1.5 leading-relaxed">
-          Please enter the 6-character uppercase verification code sent to your official university email{' '}
-          <strong className="text-[#1A1A1A] font-semibold">{maskedEmail || 'address'}</strong>.
+          {description || (
+            <>
+              Please enter the 6-character uppercase verification code sent to your official university email{' '}
+              <strong className="text-[#1A1A1A] font-semibold">{maskedEmail || 'address'}</strong>.
+            </>
+          )}
         </p>
 
         {/* Development Helper Badge if devCode present */}
@@ -170,7 +180,7 @@ export const VerificationCodeInput: React.FC<VerificationCodeInputProps> = ({
         disabled={digits.join('').length !== 6 || isLoading}
         onClick={() => onComplete(digits.join(''))}
       >
-        Verify & Access Portal
+        {submitLabel}
       </Button>
 
       <div className="mt-6 text-center text-xs text-[#525252]">

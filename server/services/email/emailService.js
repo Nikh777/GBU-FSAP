@@ -57,16 +57,23 @@ export const compareVerificationCode = async (candidateCode, hashedCode) => {
 };
 
 /**
- * Send the 6-character Email Verification Code to the user's official email address.
+ * Internal helper to render and dispatch a 6-character security code email.
  */
-export const sendVerificationEmail = async ({ toEmail, recipientName, code }) => {
-  const subject = `Your GBU-FSAP 6-Character Email Verification Code: ${code}`;
+const dispatchCodeEmail = async ({
+  toEmail,
+  recipientName,
+  code,
+  subject,
+  emailTitle,
+  introHtml,
+  logLabel,
+}) => {
   const html = `
     <!DOCTYPE html>
     <html>
     <head>
       <meta charset="utf-8">
-      <title>Email Verification Code</title>
+      <title>${emailTitle}</title>
       <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f7f7f5; margin: 0; padding: 20px; color: #1a1a1a; }
         .container { max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e5e5; border-radius: 4px; overflow: hidden; }
@@ -89,7 +96,7 @@ export const sendVerificationEmail = async ({ toEmail, recipientName, code }) =>
         </div>
         <div class="content">
           <div class="greeting">Dear ${recipientName || 'Faculty Member'},</div>
-          <p>You have requested access to the GBU Smart Faculty Subject Allocation Portal. Please use the following 6-character Email Verification Code to complete your login:</p>
+          <p>${introHtml}</p>
           <div class="code-box">
             <div class="code">${code}</div>
           </div>
@@ -115,7 +122,7 @@ export const sendVerificationEmail = async ({ toEmail, recipientName, code }) =>
 
   // Print prominently to server log for local development & immediate testability
   console.log(`\n=============================================================`);
-  console.log(`[EMAIL DISPATCH] 6-CHARACTER EMAIL VERIFICATION CODE`);
+  console.log(`[EMAIL DISPATCH] ${logLabel}`);
   console.log(`To: ${toEmail} (${recipientName})`);
   console.log(`Code: [ ${code} ]`);
   console.log(`Expires: 5 Minutes | Max Attempts: 5`);
@@ -133,7 +140,7 @@ export const sendVerificationEmail = async ({ toEmail, recipientName, code }) =>
         subject,
         html,
       });
-      console.log(`[Email Service] Delivered verification email to ${toEmail}`);
+      console.log(`[Email Service] Delivered email to ${toEmail}`);
       return { delivered: true, method: 'smtp' };
     } catch (err) {
       console.warn(`[Email Service] SMTP delivery failed: ${err.message}. Code was logged to console.`);
@@ -142,4 +149,36 @@ export const sendVerificationEmail = async ({ toEmail, recipientName, code }) =>
   }
 
   return { delivered: true, method: 'console_dev' };
+};
+
+/**
+ * Send the 6-character Email Verification Code for faculty account registration.
+ */
+export const sendVerificationEmail = async ({ toEmail, recipientName, code }) => {
+  return dispatchCodeEmail({
+    toEmail,
+    recipientName,
+    code,
+    subject: `Your GBU-FSAP 6-Character Email Verification Code: ${code}`,
+    emailTitle: 'Email Verification Code',
+    introHtml:
+      'You have requested registration on the GBU Smart Faculty Subject Allocation Portal. Please use the following 6-character Email Verification Code to activate your account:',
+    logLabel: '6-CHARACTER EMAIL VERIFICATION CODE',
+  });
+};
+
+/**
+ * Send the 6-character Password Reset Verification Code to the faculty member's email.
+ */
+export const sendPasswordResetEmail = async ({ toEmail, recipientName, code }) => {
+  return dispatchCodeEmail({
+    toEmail,
+    recipientName,
+    code,
+    subject: `GBU-FSAP Password Reset Verification Code: ${code}`,
+    emailTitle: 'Password Reset Verification Code',
+    introHtml:
+      'We received a request to reset your GBU Smart Faculty Subject Allocation Portal password. Please enter the following 6-character verification code to verify your email and set a new password:',
+    logLabel: 'PASSWORD RESET VERIFICATION CODE',
+  });
 };

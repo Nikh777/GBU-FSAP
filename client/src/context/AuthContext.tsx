@@ -20,6 +20,13 @@ interface AuthContextType {
   }) => Promise<any>;
   verifyCode: (identifier: string, code: string) => Promise<any>;
   resendCode: (identifier: string) => Promise<any>;
+  forgotPassword: (identifier: string) => Promise<any>;
+  verifyResetCode: (identifier: string, code: string) => Promise<any>;
+  resetPassword: (payload: {
+    resetToken: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => Promise<any>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
 }
@@ -72,6 +79,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (identifier: string, password: string) => {
     const res = await apiClient.post('/auth/login', { identifier, password });
+    if (res.data.success && !res.data.requiresVerification && res.data.token) {
+      const newToken = res.data.token;
+      const newUser = res.data.user;
+
+      localStorage.setItem('gbu_auth_token', newToken);
+      localStorage.setItem('gbu_user', JSON.stringify(newUser));
+
+      setToken(newToken);
+      setUser(newUser);
+      reconnectSocketWithToken(newToken);
+    }
     return res.data;
   };
 
@@ -110,6 +128,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res.data;
   };
 
+  const forgotPassword = async (identifier: string) => {
+    const res = await apiClient.post('/auth/forgot-password', { identifier });
+    return res.data;
+  };
+
+  const verifyResetCode = async (identifier: string, code: string) => {
+    const res = await apiClient.post('/auth/verify-reset-code', { identifier, code });
+    return res.data;
+  };
+
+  const resetPassword = async (payload: {
+    resetToken: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => {
+    const res = await apiClient.post('/auth/reset-password', payload);
+    return res.data;
+  };
+
   const logout = () => {
     localStorage.removeItem('gbu_auth_token');
     localStorage.removeItem('gbu_user');
@@ -128,6 +165,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         verifyCode,
         resendCode,
+        forgotPassword,
+        verifyResetCode,
+        resetPassword,
         logout,
         refreshProfile,
       }}

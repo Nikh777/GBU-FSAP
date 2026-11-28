@@ -29,6 +29,7 @@ describe('GBU-FSAP Multiple Faculty Allocations & Admin Unassign Tests', () => {
   let facultyTokenB = '';
   let program = null;
   let semester = null;
+  let testSemesters = [];
   let testSubjects = [];
   let openWindow = null;
 
@@ -60,18 +61,20 @@ describe('GBU-FSAP Multiple Faculty Allocations & Admin Unassign Tests', () => {
       });
     }
 
-    semester = await Semester.findOne({ programId: program._id });
-    if (!semester) {
-      semester = await Semester.create({
+    testSemesters = [];
+    for (const section of ['A', 'B', 'C', 'D', 'E', 'F']) {
+      const sem = await Semester.create({
         programId: program._id,
         semesterNumber: 5,
         academicYear: '2026-27',
         term: 'ODD',
         batch: '2024-2028',
-        section: 'A',
+        section,
         studentStrength: '60',
       });
+      testSemesters.push(sem);
     }
+    semester = testSemesters[0];
 
     const salt = await bcrypt.genSalt(10);
     const hash = await bcrypt.hash('TestPassword123!', salt);
@@ -136,7 +139,7 @@ describe('GBU-FSAP Multiple Faculty Allocations & Admin Unassign Tests', () => {
         code: `SUB-TST-${Date.now()}-${i}`,
         name: `Test Subject Course ${i}`,
         programId: program._id,
-        semesterId: semester._id,
+        semesterId: testSemesters[i - 1]._id,
         credits: 3,
         type: 'CORE',
         capacity: 1,
@@ -171,6 +174,9 @@ describe('GBU-FSAP Multiple Faculty Allocations & Admin Unassign Tests', () => {
       await Subject.deleteMany({ _id: { $in: subIds } });
       await Allocation.deleteMany({ subjectId: { $in: subIds } });
       await AuditLog.deleteMany({ entityId: { $in: subIds.map((id) => id.toString()) } });
+    }
+    if (testSemesters.length > 0) {
+      await Semester.deleteMany({ _id: { $in: testSemesters.map((s) => s._id) } });
     }
     if (openWindow) await AllocationWindow.deleteMany({ _id: openWindow._id });
   });
